@@ -162,8 +162,8 @@ MIT License - Free to use and modify
 ## 👤 Author
 
 **[Your Name]**
-- GitHub: [@yourusername](https://github.com/yourusername)
-- Project: [FIBO AI Design Agent](https://github.com/yourusername/fibo-ai-design-agent)
+- GitHub: [@yourusername](https://github.com/phunkie24)
+- Project: [FIBO AI Design Agent](https://github.com/phunkie24/fibo-ai-design-agent)
 
 ---
 
