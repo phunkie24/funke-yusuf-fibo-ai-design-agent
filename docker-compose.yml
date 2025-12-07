@@ -1,0 +1,122 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: aidesign-postgres
+    environment:
+      POSTGRES_USER: aidesign
+      POSTGRES_PASSWORD: aidesign_pass
+      POSTGRES_DB: aidesign
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aidesign"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: aidesign-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # Backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: aidesign-backend
+    ports:
+      - "8000:8000"
+    environment:
+      # Database
+      DATABASE_URL: postgresql+asyncpg://aidesign:aidesign_pass@postgres:5432/aidesign
+      REDIS_URL: redis://redis:6379/0
+      
+      # API Keys (set these in .env file)
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+      BRIA_STAGING_API_KEY: ${BRIA_STAGING_API_KEY}
+      BRIA_PROD_API_KEY: ${BRIA_PROD_API_KEY}
+      
+      # Application
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      DEBUG: ${DEBUG:-true}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      
+      # Mock mode for testing (set to false when Bria API is working)
+      USE_MOCK_BRIA: ${USE_MOCK_BRIA:-false}
+      
+      # Celery
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./backend:/app
+      - backend_logs:/app/logs
+    restart: unless-stopped
+
+  # Frontend (Next.js)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: aidesign-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+    depends_on:
+      - backend
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+      - /app/.next
+    restart: unless-stopped
+
+  # Celery Worker (for async tasks) - DISABLED FOR MVP
+  # celery-worker:
+  #   build:
+  #     context: ./backend
+  #     dockerfile: Dockerfile
+  #   container_name: aidesign-celery
+  #   command: celery -A app.celery_worker worker --loglevel=info
+  #   environment:
+  #     DATABASE_URL: postgresql+asyncpg://aidesign:aidesign_pass@postgres:5432/aidesign
+  #     REDIS_URL: redis://redis:6379/0
+  #     CELERY_BROKER_URL: redis://redis:6379/0
+  #     CELERY_RESULT_BACKEND: redis://redis:6379/0
+  #     ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
+  #     BRIA_STAGING_API_KEY: ${BRIA_STAGING_API_KEY}
+  #     BRIA_PROD_API_KEY: ${BRIA_PROD_API_KEY}
+  #   depends_on:
+  #     - redis
+  #     - postgres
+  #   volumes:
+  #     - ./backend:/app
+  #   restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  backend_logs:
+
+networks:
+  default:
+    name: aidesign-network
